@@ -200,6 +200,9 @@ function AutomationRowActions({
   onDelete: () => void;
   layout?: 'desktop' | 'mobile';
 }) {
+  const isPaused = automation.status !== 'active';
+  const runDisabled = isRunning || isPaused;
+  const pauseTitle = 'Paused — activate to run Find or Send';
   const showFind = automation.leadSource === 'finder';
   const runBtnBase =
     'inline-flex items-center justify-center gap-1.5 h-9 text-xs font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1';
@@ -212,16 +215,18 @@ function AutomationRowActions({
 
   const runCluster = (
     <div
-      className="inline-flex items-stretch rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden shrink-0"
+      className={`inline-flex items-stretch rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden shrink-0 ${
+        isPaused ? 'opacity-45' : ''
+      }`}
       role="group"
       aria-label="Run automation"
     >
       {showFind && (
         <button
           type="button"
-          disabled={isRunning}
+          disabled={runDisabled}
           onClick={onFind}
-          title="Find leads now (scheduler runs this automatically too)"
+          title={isPaused ? pauseTitle : 'Find leads now (scheduler runs this automatically too)'}
           className={runFindCls}
         >
           {isRunning ? (
@@ -232,9 +237,9 @@ function AutomationRowActions({
       )}
       <button
         type="button"
-        disabled={isRunning}
+        disabled={runDisabled}
         onClick={onSend}
-        title="Send queued emails now (scheduler runs this at scheduled time)"
+        title={isPaused ? pauseTitle : 'Send queued emails now (scheduler runs this at scheduled time)'}
         className={runSendCls}
       >
         {isRunning ? (
@@ -870,7 +875,16 @@ export default function AutomationPage() {
                         )}
                         <div className="text-gray-500 mt-0.5">{automation.dailyLimit} emails/day</div>
                         {typeof automation.readyToSendCount === 'number' && (
-                          <div className="text-emerald-700 mt-0.5 font-medium">Queue: {automation.readyToSendCount}</div>
+                          <div
+                            className={`mt-0.5 font-medium ${
+                              automation.status === 'active' ? 'text-emerald-700' : 'text-amber-700'
+                            }`}
+                          >
+                            Queue: {automation.readyToSendCount}
+                            {automation.status !== 'active' && automation.readyToSendCount > 0 && (
+                              <span className="font-normal text-amber-600/90"> (won&apos;t send while paused)</span>
+                            )}
+                          </div>
                         )}
                         <div className="text-gray-400 mt-0.5 text-[11px]">
                           {automation.emailGapSeconds ?? 30}s gap · {automation.partCount ?? 1} parts · {automation.partGapMinutes ?? 0}m between
@@ -982,8 +996,15 @@ export default function AutomationPage() {
                           {automation.dailyLimit} emails/day max
                         </div>
                         {typeof automation.readyToSendCount === 'number' && (
-                          <div className="text-xs text-emerald-700 font-medium mt-0.5">
+                          <div
+                            className={`text-xs font-medium mt-0.5 ${
+                              automation.status === 'active' ? 'text-emerald-700' : 'text-amber-700'
+                            }`}
+                          >
                             Queue: {automation.readyToSendCount}
+                            {automation.status !== 'active' && automation.readyToSendCount > 0 && (
+                              <span className="font-normal text-amber-600/90"> (paused)</span>
+                            )}
                           </div>
                         )}
                         <div className="text-gray-400 text-[11px] mt-0.5">
