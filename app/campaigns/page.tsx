@@ -16,6 +16,8 @@ interface Campaign {
   status: string;
   targetCount: number;
   sentCount: number;
+  failedCount: number;
+  lastSendError: string | null;
   opens: number;
   openRate: number; // percentage
   unsubscribed: number;
@@ -95,6 +97,8 @@ export default function CampaignsPage() {
           status: campaign.status || 'draft',
           targetCount,
           sentCount: campaign.sentCount ?? 0,
+          failedCount: campaign.failedCount ?? 0,
+          lastSendError: campaign.lastSendError ?? null,
           opens: campaign.openedCount,
           openRate,
           unsubscribed,
@@ -375,6 +379,9 @@ export default function CampaignsPage() {
                         <div>
                           <div className="text-sm font-medium text-gray-900">
                             {campaign.sentCount}/{campaign.targetCount}
+                            {campaign.failedCount > 0 && (
+                              <span className="text-rose-600"> · {campaign.failedCount} failed</span>
+                            )}
                           </div>
                           <div className="text-[10px] text-gray-500 mt-0.5">Sent / target</div>
                         </div>
@@ -428,11 +435,22 @@ export default function CampaignsPage() {
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="text-sm font-medium text-gray-900">
                               {campaign.sentCount}/{campaign.targetCount}
+                              {campaign.failedCount > 0 && (
+                                <span className="text-rose-600 ml-1">({campaign.failedCount} failed)</span>
+                              )}
                             </div>
                             <div className="text-xs text-gray-500">
                               {campaign.targetCount > 0
                                 ? `${Math.round((campaign.sentCount / campaign.targetCount) * 100)}% sent`
                                 : '—'}
+                              {campaign.lastSendError && (
+                                <span
+                                  className="block text-rose-600 truncate max-w-[220px]"
+                                  title={campaign.lastSendError}
+                                >
+                                  {campaign.lastSendError}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">

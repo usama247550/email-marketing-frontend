@@ -8,6 +8,7 @@ import {
   createAutomation,
   updateAutomation,
   deleteAutomation,
+  runAutomationNow,
   getProjects,
   getTemplates,
   type ApiAutomation,
@@ -41,6 +42,8 @@ interface AutomationFormData {
   emailGapSeconds: number;
   partCount: number;
   partGapMinutes: number;
+  splitFindSend: boolean;
+  finderScheduleTimesText: string;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -62,6 +65,8 @@ const EMPTY_FORM: AutomationFormData = {
   finderAllCities: false,
   finderNiches: [],
   finderLeadsPerDay: 50,
+  splitFindSend: true,
+  finderScheduleTimesText: '09:00, 13:00, 17:00',
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -97,6 +102,22 @@ function formatDate(dateStr: string): string {
     ', ' +
     date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
   );
+}
+
+function formatFinderTimesForInput(times?: string[]): string {
+  const list = times && times.length > 0 ? times : ['09:00', '13:00', '17:00'];
+  return list.join(', ');
+}
+
+function parseFinderScheduleTimesText(text: string): string[] | undefined {
+  const parts = text.split(/[,;]+/).map((s) => s.trim()).filter(Boolean);
+  const valid = parts
+    .filter((t) => /^\d{1,2}:\d{2}$/.test(t))
+    .map((t) => {
+      const [h, m] = t.split(':');
+      return `${h.padStart(2, '0')}:${m}`;
+    });
+  return valid.length > 0 ? valid : undefined;
 }
 
 function formatLastRunSummary(automation: ApiAutomation): string {
@@ -229,6 +250,7 @@ export default function AutomationPage() {
 
   // ── Toggle-in-flight set (prevents double-clicks) ────────────────────────────
   const [togglingIds, setTogglingIds] = useState<Set<string>>(new Set());
+  const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
 
   // ── Toast ────────────────────────────────────────────────────────────────────
   const [toast, setToast]             = useState<string | null>(null);
@@ -404,6 +426,8 @@ export default function AutomationPage() {
       emailGapSeconds: automation.emailGapSeconds ?? 30,
       partCount: automation.partCount ?? 1,
       partGapMinutes: automation.partGapMinutes ?? 20,
+      splitFindSend: automation.splitFindSend !== false,
+      finderScheduleTimesText: formatFinderTimesForInput(automation.finderScheduleTimes),
     });
 
     setCountrySearchTerm(country);
@@ -490,6 +514,12 @@ export default function AutomationPage() {
         partCount: form.partCount,
         partGapMinutes: form.partGapMinutes,
         leadSource:    form.leadSource,
+        splitFindSend: form.leadSource === 'finder' ? form.splitFindSend : false,
+        ...(form.leadSource === 'finder' && form.splitFindSend
+          ? {
+              finderScheduleTimes: parseFinderScheduleTimesText(form.finderScheduleTimesText),
+            }
+          : {}),
         ...(form.leadSource === 'finder'
           ? {
               finder: {
@@ -518,6 +548,26 @@ export default function AutomationPage() {
       setFormErrors({ _api: msg });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRunNow = async (automation: ApiAutomation, phase: 'finder' | 'send') => {
+    const id = automation._id;
+    if (runningIds.has(id)) return;
+    setRunningIds((prev) => new Set(prev).add(id));
+    try {
+      await runAutomationNow(id, phase);
+      showToast(phase === 'finder' ? 'Lead find finished.' : 'Send run finished.');
+      await loadAutomations();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Run failed';
+      showToast(`Error: ${msg}`);
+    } finally {
+      setRunningIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
@@ -696,8 +746,18 @@ export default function AutomationPage() {
                     <div className="grid grid-cols-2 gap-2 text-xs bg-gray-50 rounded-lg p-2.5">
                       <div>
                         <div className="text-gray-500">Schedule</div>
-                        <div className="text-gray-900 font-medium mt-0.5">{formatTime(automation.scheduledTime)} daily</div>
+                        <div className="text-gray-900 font-medium mt-0.5">
+                          Send {formatTime(automation.scheduledTime)} daily
+                        </div>
+                        {automation.splitFindSend !== false && automation.leadSource === 'finder' && (
+                          <div className="text-gray-400 mt-0.5 text-[11px]">
+                            Find: {(automation.finderScheduleTimes ?? ['09:00', '13:00', '17:00']).join(', ')}
+                          </div>
+                        )}
                         <div className="text-gray-500 mt-0.5">{automation.dailyLimit} emails/day</div>
+                        {typeof automation.readyToSendCount === 'number' && (
+                          <div className="text-emerald-700 mt-0.5 font-medium">Queue: {automation.readyToSendCount}</div>
+                        )}
                         <div className="text-gray-400 mt-0.5 text-[11px]">
                           {automation.emailGapSeconds ?? 30}s gap · {automation.partCount ?? 1} parts · {automation.partGapMinutes ?? 0}m between
                         </div>
@@ -729,7 +789,25 @@ export default function AutomationPage() {
                           {automation.status === 'active' ? 'Active' : 'Paused'}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        {automation.leadSource === 'finder' && (
+                          <button
+                            type="button"
+                            disabled={runningIds.has(automation._id)}
+                            onClick={() => handleRunNow(automation, 'finder')}
+                            className="px-2.5 py-1.5 min-h-[40px] text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            Find
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={runningIds.has(automation._id)}
+                          onClick={() => handleRunNow(automation, 'send')}
+                          className="px-2.5 py-1.5 min-h-[40px] text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50"
+                        >
+                          Send
+                        </button>
                         <button
                           onClick={() => openEdit(automation)}
                           className="flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] text-xs font-medium text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 hover:text-accent transition-colors"
@@ -810,11 +888,21 @@ export default function AutomationPage() {
                       {/* Schedule */}
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm text-gray-900 font-medium">
-                          {formatTime(automation.scheduledTime)} daily
+                          Send {formatTime(automation.scheduledTime)} daily
                         </div>
+                        {automation.splitFindSend !== false && automation.leadSource === 'finder' && (
+                          <div className="text-xs text-gray-500 mt-0.5">
+                            Find: {(automation.finderScheduleTimes ?? ['09:00', '13:00', '17:00']).join(', ')}
+                          </div>
+                        )}
                         <div className="text-xs text-gray-500 mt-0.5">
                           {automation.dailyLimit} emails/day max
                         </div>
+                        {typeof automation.readyToSendCount === 'number' && (
+                          <div className="text-xs text-emerald-700 font-medium mt-0.5">
+                            Queue: {automation.readyToSendCount}
+                          </div>
+                        )}
                         <div className="text-gray-400 text-[11px] mt-0.5">
                           Pace: {automation.emailGapSeconds ?? 30}s · {automation.partCount ?? 1} parts · {automation.partGapMinutes ?? 0}m gap
                         </div>
@@ -854,7 +942,27 @@ export default function AutomationPage() {
 
                       {/* Actions */}
                       <td className="px-6 py-4 whitespace-nowrap text-right">
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-2 flex-wrap">
+                          {automation.leadSource === 'finder' && (
+                            <button
+                              type="button"
+                              disabled={runningIds.has(automation._id)}
+                              onClick={() => handleRunNow(automation, 'finder')}
+                              title="Find leads now"
+                              className="px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
+                            >
+                              Find
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={runningIds.has(automation._id)}
+                            onClick={() => handleRunNow(automation, 'send')}
+                            title="Send queued emails now"
+                            className="px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50"
+                          >
+                            Send
+                          </button>
                           <button
                             onClick={() => openEdit(automation)}
                             title="Edit"
@@ -1348,7 +1456,10 @@ export default function AutomationPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Run daily at <span className="text-red-500">*</span>
+                    {form.leadSource === 'finder' && form.splitFindSend
+                      ? 'Send emails daily at'
+                      : 'Run daily at'}{' '}
+                    <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="time"
@@ -1361,6 +1472,40 @@ export default function AutomationPage() {
                   {formErrors.scheduledTime && <p className="mt-1 text-xs text-red-500">{formErrors.scheduledTime}</p>}
                 </div>
               </div>
+
+              {form.leadSource === 'finder' && (
+                <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50/80 p-4">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.splitFindSend}
+                      onChange={e => setForm(f => ({ ...f, splitFindSend: e.target.checked }))}
+                      className="mt-1 h-4 w-4 rounded border-gray-300 text-accent focus:ring-accent/30"
+                    />
+                    <span className="text-sm text-gray-700">
+                      <span className="font-medium text-gray-900">Find leads during the day, send only at the time above</span>
+                      <span className="block text-xs text-gray-500 mt-0.5">
+                        Off = one combined run (find + send together) at the scheduled time.
+                      </span>
+                    </span>
+                  </label>
+                  {form.splitFindSend && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                        Find leads at (comma-separated, 24h)
+                      </label>
+                      <input
+                        type="text"
+                        value={form.finderScheduleTimesText}
+                        onChange={e => setForm(f => ({ ...f, finderScheduleTimesText: e.target.value }))}
+                        placeholder="09:00, 13:00, 17:00"
+                        className="w-full px-3 py-2.5 min-h-[40px] text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
+                      />
+                      <p className="mt-1 text-xs text-gray-500">Use HH:mm times. Scheduler skips runs closer than 2 hours apart.</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Footer */}

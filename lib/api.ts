@@ -24,6 +24,8 @@ export interface ApiCampaign {
   projectId: { _id: string; name: string; slug: string } | string;
   totalRecipients?: number;
   sentCount: number;
+  failedCount?: number;
+  lastSendError?: string | null;
   openedCount: number;
   unsubscribedCount?: number;
   status: CampaignStatus;
@@ -569,6 +571,11 @@ export interface ApiAutomation {
   emailGapSeconds?: number;
   partCount?: number;
   partGapMinutes?: number;
+  splitFindSend?: boolean;
+  finderScheduleTimes?: string[];
+  readyToSendCount?: number;
+  lastFinderRunAt?: string | null;
+  lastSendRunAt?: string | null;
 }
 
 export async function getAutomations(): Promise<ApiAutomation[]> {
@@ -596,6 +603,24 @@ export interface CreateAutomationPayload {
   emailGapSeconds?: number;
   partCount?: number;
   partGapMinutes?: number;
+  splitFindSend?: boolean;
+  finderScheduleTimes?: string[];
+}
+
+export async function runAutomationNow(
+  id: string,
+  phase: 'finder' | 'send' | 'all' = 'all'
+): Promise<ApiAutomation> {
+  const res = await authFetch(`${API_BASE}/api/automations/${id}/run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phase }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || `Failed to run automation (${res.status})`);
+  }
+  return json.data as ApiAutomation;
 }
 
 export async function createAutomation(data: CreateAutomationPayload): Promise<ApiAutomation> {
