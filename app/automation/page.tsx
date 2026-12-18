@@ -181,6 +181,120 @@ function getName(
   return typeof field === 'object' ? field.name : fallback;
 }
 
+// ─── Sub-component: Row actions (Find / Send / Edit / Delete) ─────────────────
+
+function AutomationRowActions({
+  automation,
+  isRunning,
+  onFind,
+  onSend,
+  onEdit,
+  onDelete,
+  layout = 'desktop',
+}: {
+  automation: ApiAutomation;
+  isRunning: boolean;
+  onFind: () => void;
+  onSend: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  layout?: 'desktop' | 'mobile';
+}) {
+  const showFind = automation.leadSource === 'finder';
+  const runBtnBase =
+    'inline-flex items-center justify-center gap-1.5 h-9 text-xs font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1';
+  const runFindCls = `${runBtnBase} min-w-[4.25rem] px-3 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 focus-visible:ring-emerald-400 ${
+    showFind ? 'border-r border-emerald-200/80' : ''
+  }`;
+  const runSendCls = `${runBtnBase} min-w-[4.25rem] px-3 text-blue-800 bg-blue-50 hover:bg-blue-100 focus-visible:ring-blue-400`;
+  const iconBtnBase =
+    'inline-flex items-center justify-center h-9 w-9 text-gray-500 hover:text-gray-800 hover:bg-gray-50 transition-colors disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1';
+
+  const runCluster = (
+    <div
+      className="inline-flex items-stretch rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden shrink-0"
+      role="group"
+      aria-label="Run automation"
+    >
+      {showFind && (
+        <button
+          type="button"
+          disabled={isRunning}
+          onClick={onFind}
+          title="Find leads now (scheduler runs this automatically too)"
+          className={runFindCls}
+        >
+          {isRunning ? (
+            <span className="w-3.5 h-3.5 border-2 border-emerald-300 border-t-emerald-700 rounded-full animate-spin shrink-0" />
+          ) : null}
+          Find
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={isRunning}
+        onClick={onSend}
+        title="Send queued emails now (scheduler runs this at scheduled time)"
+        className={runSendCls}
+      >
+        {isRunning ? (
+          <span className="w-3.5 h-3.5 border-2 border-blue-300 border-t-blue-700 rounded-full animate-spin shrink-0" />
+        ) : null}
+        Send
+      </button>
+    </div>
+  );
+
+  const manageCluster = (
+    <div
+      className="inline-flex items-stretch rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden shrink-0"
+      role="group"
+      aria-label="Manage automation"
+    >
+      <button
+        type="button"
+        onClick={onEdit}
+        title="Edit"
+        className={`${iconBtnBase} border-r border-gray-100`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+        </svg>
+        {layout === 'mobile' && <span className="sr-only">Edit</span>}
+      </button>
+      <button
+        type="button"
+        onClick={onDelete}
+        title="Delete"
+        className={`${iconBtnBase} hover:text-red-600 hover:bg-red-50`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="m19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+        </svg>
+        {layout === 'mobile' && <span className="sr-only">Delete</span>}
+      </button>
+    </div>
+  );
+
+  if (layout === 'mobile') {
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {runCluster}
+        {manageCluster}
+      </div>
+    );
+  }
+
+  return (
+    <div className="inline-flex items-center justify-end gap-2 flex-nowrap">
+      {runCluster}
+      {manageCluster}
+    </div>
+  );
+}
+
 // ─── Sub-component: Status toggle ─────────────────────────────────────────────
 
 function StatusToggle({
@@ -789,46 +903,15 @@ export default function AutomationPage() {
                           {automation.status === 'active' ? 'Active' : 'Paused'}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                        {automation.leadSource === 'finder' && (
-                          <button
-                            type="button"
-                            disabled={runningIds.has(automation._id)}
-                            onClick={() => handleRunNow(automation, 'finder')}
-                            className="px-2.5 py-1.5 min-h-[40px] text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
-                          >
-                            Find
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={runningIds.has(automation._id)}
-                          onClick={() => handleRunNow(automation, 'send')}
-                          className="px-2.5 py-1.5 min-h-[40px] text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50"
-                        >
-                          Send
-                        </button>
-                        <button
-                          onClick={() => openEdit(automation)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] text-xs font-medium text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 hover:text-accent transition-colors"
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                          </svg>
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => setDeleteTarget(automation)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] text-xs font-medium text-gray-400 bg-white border border-gray-200 rounded-lg hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="3 6 5 6 21 6"/>
-                            <path d="m19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                          </svg>
-                          Delete
-                        </button>
-                      </div>
+                      <AutomationRowActions
+                        automation={automation}
+                        isRunning={runningIds.has(automation._id)}
+                        layout="mobile"
+                        onFind={() => handleRunNow(automation, 'finder')}
+                        onSend={() => handleRunNow(automation, 'send')}
+                        onEdit={() => openEdit(automation)}
+                        onDelete={() => setDeleteTarget(automation)}
+                      />
                     </div>
                   </div>
                 ))}
@@ -843,7 +926,7 @@ export default function AutomationPage() {
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Schedule</th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last Run</th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider w-[220px] min-w-[220px]">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -941,49 +1024,16 @@ export default function AutomationPage() {
                       </td>
 
                       {/* Actions */}
-                      <td className="px-6 py-4 whitespace-nowrap text-right">
-                        <div className="flex items-center justify-end gap-2 flex-wrap">
-                          {automation.leadSource === 'finder' && (
-                            <button
-                              type="button"
-                              disabled={runningIds.has(automation._id)}
-                              onClick={() => handleRunNow(automation, 'finder')}
-                              title="Find leads now"
-                              className="px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
-                            >
-                              Find
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={runningIds.has(automation._id)}
-                            onClick={() => handleRunNow(automation, 'send')}
-                            title="Send queued emails now"
-                            className="px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50"
-                          >
-                            Send
-                          </button>
-                          <button
-                            onClick={() => openEdit(automation)}
-                            title="Edit"
-                            className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-                          >
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                            </svg>
-                          </button>
-                          <button
-                            onClick={() => setDeleteTarget(automation)}
-                            title="Delete"
-                            className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                          >
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="3 6 5 6 21 6"/>
-                              <path d="m19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                            </svg>
-                          </button>
-                        </div>
+                      <td className="px-6 py-4 align-middle text-right w-[220px] min-w-[220px]">
+                        <AutomationRowActions
+                          automation={automation}
+                          isRunning={runningIds.has(automation._id)}
+                          layout="desktop"
+                          onFind={() => handleRunNow(automation, 'finder')}
+                          onSend={() => handleRunNow(automation, 'send')}
+                          onEdit={() => openEdit(automation)}
+                          onDelete={() => setDeleteTarget(automation)}
+                        />
                       </td>
                     </tr>
                   ))}
