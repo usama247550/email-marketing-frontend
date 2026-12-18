@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { getProjects } from '@/lib/api';
 import type { Project } from '@/lib/api';
-import ThemeToggle from '@/components/theme/ThemeToggle';
 
 interface TopbarProps {
   selectedProject: string;
@@ -88,7 +87,6 @@ export default function Topbar({ selectedProject, onProjectChange, themed = fals
       </div>
 
       <div className="ml-auto flex items-center gap-2 shrink-0">
-        <ThemeToggle />
       </div>
     </header>
   );
