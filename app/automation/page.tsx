@@ -44,6 +44,7 @@ interface AutomationFormData {
   partGapMinutes: number;
   splitFindSend: boolean;
   finderScheduleTimesText: string;
+  status: 'active' | 'paused';
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -543,6 +544,7 @@ export default function AutomationPage() {
       partGapMinutes: automation.partGapMinutes ?? 20,
       splitFindSend: automation.splitFindSend !== false,
       finderScheduleTimesText: formatFinderTimesForInput(automation.finderScheduleTimes),
+      status: automation.status === 'paused' ? 'paused' : 'active',
     });
 
     setCountrySearchTerm(country);
